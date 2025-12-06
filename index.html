@@ -1,0 +1,2346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Interactive Story Engine</title>
+    <!-- Kid-Friendly Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Comic+Neue:wght@400;700&family=Quicksand:wght@500;700&family=Merriweather:ital,wght@0,300;0,700;1,400&display=swap" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <!-- HTML2CANVAS -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    
+    <style>
+        /* =========================================
+           THEME VARIABLES & CSS
+           ========================================= */
+        :root {
+            --bg-color: #FFF8E7;       
+            --text-color: #2C1810;     
+            --accent-color: #4A90E2;   
+            --accent-shadow: #2a6db0;
+            --accent-hover: #357abd;
+            --success-color: #52C41A;
+            --error-color: #FF6B6B;
+            --locked-color: #95a5a6;
+            --highlight-color: #FFE082;
+            
+            --font-main: 'Comic Neue', cursive;
+            --font-ui: 'Quicksand', sans-serif;
+            --radius: 25px;
+            --shadow: 0 8px 16px rgba(44, 24, 16, 0.1);
+        }
+
+        body.dark-mode {
+            --bg-color: #1a1a2e; --text-color: #e6e6e6; 
+            --accent-color: #6c5ce7; --accent-shadow: #4834d4;
+            --highlight-color: #4834d4;
+        }
+        body.sepia-mode {
+            --bg-color: #f5f5dc; --text-color: #433422;
+            --accent-color: #d35400;
+        }
+        body[dir="rtl"] { text-align: right; }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; transition: all 0.2s ease; }
+
+        body {
+            font-family: var(--font-main);
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0; padding: 0;
+            height: 100vh;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        body.mobile-active .word { cursor: default; }
+
+        /* HUD & LAYOUT */
+        .hud-pill {
+            position: absolute; top: 15px; left: 15px; z-index: 100;
+            background: #fff; padding: 8px 16px; border-radius: 50px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            font-family: var(--font-ui); font-weight: 800; color: var(--accent-color);
+            display: flex; gap: 10px; align-items: center;
+        }
+        .badge { background: #fbbf24; color: #78350f; padding: 2px 8px; border-radius: 20px; font-size: 0.75em; text-transform: uppercase; }
+
+        .book-container {
+            flex: 1; display: flex; flex-direction: column; 
+            align-items: center; justify-content: flex-start;
+            padding: 15px; width: 100%; max-width: 900px; margin: 0 auto; 
+            position: relative; overflow: hidden; 
+        }
+
+        /* Visual Panel */
+        .visual-panel {
+            width: 100%; height: 35vh; min-height: 200px; flex-shrink: 0;
+            background: #fff; border-radius: var(--radius);
+            overflow: hidden; box-shadow: var(--shadow);
+            margin-bottom: 15px; border: 5px solid #fff; position: relative;
+            transition: height 0.3s ease, opacity 0.3s ease;
+        }
+        
+        .scene-image { 
+            width: 100%; height: 100%; object-fit: contain; 
+            transition: transform 0.5s ease; 
+        }
+        
+        .visual-panel.bilingual-mode {
+            background: #fff; padding: 20px; display: flex; align-items: center; justify-content: center;
+            overflow-y: auto; text-align: center; font-family: var(--font-ui);
+            font-size: 1.2rem; line-height: 1.6; color: var(--accent-color);
+        }
+        .visual-panel.bilingual-mode img { display: none; }
+
+        /* Split Content */
+        .split-content-container {
+            flex: 1; width: 100%; display: flex; flex-direction: column;
+            overflow: hidden; background: rgba(255,255,255,0.5); border-radius: var(--radius);
+        }
+
+        .story-scroll-area {
+            flex: 1; overflow-y: auto; padding: 15px;
+            font-size: 24px; line-height: 1.8; text-align: center;
+            scrollbar-width: thin;
+        }
+
+        .quiz-scroll-area {
+            height: 180px; flex-shrink: 0; overflow-y: auto; 
+            background: #fff; border-top: 2px dashed var(--accent-color);
+            padding: 10px; transition: height 0.3s ease;
+        }
+        
+        .quiz-scroll-area.collapsed { height: 45px; overflow: hidden; }
+
+        /* Focus Mode */
+        body.focus-mode .visual-panel { display: none !important; }
+        body.focus-mode .book-container { padding-top: 50px; }
+        body.focus-mode .split-content-container { background: var(--bg-color); box-shadow: none; border-radius: 0; }
+        body.focus-mode .story-scroll-area { font-size: 28px; }
+
+        /* Interactive Words */
+        .word { 
+            cursor: pointer; padding: 2px 4px; border-radius: 8px; display: inline-block; 
+            margin: 0 2px; position: relative;
+        }
+        .word:hover { background-color: var(--highlight-color); transform: scale(1.05); }
+        
+        .word.trouble-word { 
+            border-bottom: 3px solid var(--error-color); 
+            background: #fff5b1; font-weight: 600;
+        }
+        .trouble-sup { font-size: 0.6em; vertical-align: super; color: var(--error-color); margin-left: 1px; }
+
+        .word.active-word {
+            background-color: #FFEB3B; color: black;
+            transform: scale(1.1); font-weight: bold;
+            box-shadow: 0 4px 0 rgba(0,0,0,0.1);
+        }
+        .search-flash { background-color: #fbbf24 !important; animation: flashPulse 1s infinite; }
+        @keyframes flashPulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+
+        /* Tooltip Logic */
+        .word:hover::after, .word.tooltip-active::after {
+            content: attr(data-trans); position: absolute;
+            bottom: 120%; left: 50%; transform: translateX(-50%);
+            background: white; color: #333; padding: 10px 20px; border-radius: 15px;
+            font-family: var(--font-ui); font-weight: bold; 
+            font-size: 24px; 
+            box-shadow: 0 10px 20px rgba(0,0,0,0.2); pointer-events: none; z-index: 1000;
+            min-width: 120px; text-align: center; border: 3px solid var(--accent-color);
+            white-space: pre-wrap;
+        }
+
+        /* Controls */
+        .kids-footer {
+            padding: 10px 15px; display: flex; justify-content: center; gap: 10px;
+            width: 100%; max-width: 800px; margin: 0 auto; z-index: 90;
+            background: var(--bg-color); flex-shrink: 0; 
+            box-shadow: 0 -5px 15px rgba(0,0,0,0.05);
+        }
+
+        .big-btn {
+            height: 60px; border: none; border-radius: 30px;
+            font-family: var(--font-ui); font-weight: 800; font-size: 20px;
+            display: flex; align-items: center; justify-content: center;
+            gap: 8px; cursor: pointer; box-shadow: 0 6px 0 rgba(0,0,0,0.15);
+            position: relative; top: 0; touch-action: manipulation;
+        }
+        .big-btn:active { top: 4px; box-shadow: 0 2px 0 rgba(0,0,0,0.15); }
+        
+        .btn-nav { background: #FFD166; color: #7D5A00; width: 60px; }
+        .btn-mini { background: #e0e0e0; color: #555; width: 45px; height: 45px; border-radius: 50%; font-size: 16px; margin-top: 8px; }
+        .btn-play { background: var(--accent-color); color: white; flex: 1; max-width: 250px; }
+        .btn-play.playing { background: var(--error-color); }
+        .btn-tool { background: #fff; color: var(--accent-color); width: 50px; height: 50px; border-radius: 50%; border: 2px solid #eee; margin-top: 5px; }
+
+        .header-controls {
+            position: fixed; top: 15px; right: 15px; z-index: 2001;
+            display: flex; gap: 10px;
+        }
+
+        .header-btn {
+            width: 45px; height: 45px; background: rgba(255,255,255,0.9);
+            border-radius: 50%; display: flex; justify-content: center; align-items: center;
+            cursor: pointer; color: var(--accent-color); font-size: 20px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1); border: none;
+        }
+
+        /* Speech Practice FAB */
+        .speech-fab {
+            position: fixed; bottom: 270px; left: 20px; z-index: 1000;
+            width: 50px; height: 50px; background: var(--accent-color);
+            color: white; border-radius: 50%; display: flex; 
+            justify-content: center; align-items: center; font-size: 24px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2); cursor: pointer;
+        }
+        .speech-bubble {
+            position: fixed; bottom: 330px; left: 20px; width: 200px;
+            background: white; padding: 15px; border-radius: 15px 15px 15px 0; 
+            box-shadow: 0 10px 20px rgba(0,0,0,0.15); z-index: 1001;
+            display: none; font-size: 0.9em;
+        }
+
+        .quiz-toggle-icon { margin-left: auto; cursor: pointer; transition: transform 0.3s ease; padding: 5px; }
+        .quiz-scroll-area.collapsed .quiz-toggle-icon { transform: rotate(180deg); }
+
+        .active-theme-btn { border: 3px solid var(--accent-color) !important; font-weight: bold; background-color: #ddd !important; }
+
+        /* Quiz UI */
+        .quiz-container { text-align: left; font-size: 16px; font-family: var(--font-ui); }
+        .quiz-item { margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px dashed #ccc; }
+        .quiz-question-text { font-weight: bold; display: block; margin-bottom: 5px; cursor: pointer; color: var(--accent-color); }
+        .quiz-input-group { display: flex; gap: 5px; margin-bottom: 5px; }
+        .quiz-input { flex: 1; padding: 8px; border-radius: 10px; border: 2px solid #eee; font-family: var(--font-ui); }
+        .quiz-input.solved { border-color: var(--success-color); background: #f0fff4; color: var(--success-color); }
+        
+        .mic-btn { width: 40px; border-radius: 10px; border: none; background: #eee; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .mic-btn.recording { background: var(--error-color); color: white; animation: pulse 1s infinite; }
+        .check-btn { background: var(--accent-color); color: white; border: none; padding: 6px 12px; border-radius: 10px; font-weight: bold; cursor: pointer; }
+        
+        .feedback-msg { font-size: 0.85em; margin-top: 3px; font-weight: bold; }
+        .feedback-msg.correct { color: var(--success-color); }
+        .feedback-msg.incorrect { color: var(--error-color); }
+        
+        .q-trans-box { display: none; background: #fffbe6; padding: 8px; border-radius: 8px; margin-bottom: 8px; font-size: 0.9em; color: #d97706; border: 1px solid #ffe58f; }
+
+        /* Modals */
+        .modal {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(44, 24, 16, 0.85); backdrop-filter: blur(5px);
+            z-index: 2000; justify-content: center; align-items: center;
+        }
+        .modal-content {
+            background: #FFF; padding: 25px; border-radius: 30px;
+            width: 90%; max-width: 500px; max-height: 85vh; overflow-y: auto;
+            text-align: center; box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+            animation: popUp 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            position: relative;
+        }
+        @keyframes popUp { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        
+        .modal-close-top { 
+            position: absolute; top: 15px; right: 15px; font-size: 36px; cursor: pointer; color: var(--error-color);
+            background: rgba(0,0,0,0.05); width: 45px; height: 45px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center; line-height: 1;
+        }
+        
+        .settings-group { margin-bottom: 15px; text-align: left; }
+        .settings-group label { display: block; font-family: var(--font-ui); font-weight: bold; margin-bottom: 5px; color: #666; font-size: 0.9em; }
+        select, input[type="text"], input[type="number"] { width: 100%; padding: 12px; border-radius: 12px; border: 2px solid #eee; font-family: var(--font-ui); }
+
+        .vocab-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 10px; margin-top: 10px; }
+        .vocab-card { border: 1px solid #eee; padding: 8px; border-radius: 12px; cursor: pointer; font-size: 0.9em; background: #fafafa; }
+        
+        .flashcard-container { perspective: 1000px; width: 100%; height: 220px; cursor: pointer; margin: 10px 0; }
+        .flashcard-inner { position: relative; width: 100%; height: 100%; text-align: center; transition: transform 0.6s; transform-style: preserve-3d; }
+        .flashcard-inner.flipped { transform: rotateY(180deg); }
+        .flashcard-front, .flashcard-back {
+            position: absolute; width: 100%; height: 100%; backface-visibility: hidden;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            border-radius: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            background: #fff; border: 4px solid var(--accent-color); padding: 20px;
+        }
+        .flashcard-back { transform: rotateY(180deg); background: var(--highlight-color); border-color: #f39c12; }
+        .flashcard-btn-row { display: flex; gap: 10px; justify-content: center; margin-top: 15px; }
+
+        #pdf-export-container { position: fixed; top: 0; left: 0; z-index: -1000; visibility: hidden; width: 210mm; background: white; font-family: 'Merriweather', serif; color: black; }
+        .pdf-active { z-index: 10000 !important; visibility: visible !important; height: auto; min-height: 100vh; overflow-y: auto; top:0; left:0; right:0; background: white; }
+        
+        /* Print Styles */
+        .pdf-page { padding: 40px; border-bottom: 1px dashed #ccc; min-height: 297mm; position: relative; }
+        .pdf-title { font-size: 24px; font-weight: bold; color: var(--accent-color); border-bottom: 2px solid #eee; padding-bottom: 10px; margin-bottom: 20px; }
+        .pdf-text { font-size: 18px; line-height: 1.8; margin-bottom: 40px; text-align: justify; }
+        .pdf-section { margin-top: 30px; }
+        .pdf-section h3 { font-size: 16px; text-transform: uppercase; color: #666; border-bottom: 1px solid #eee; margin-bottom: 15px; }
+        .pdf-vocab-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        .pdf-vocab-table td { padding: 8px; border-bottom: 1px solid #eee; }
+        .pdf-vocab-num { font-weight: bold; color: var(--accent-color); width: 30px; }
+        .pdf-q-item { margin-bottom: 15px; }
+        .pdf-q-text { font-weight: bold; margin-bottom: 5px; }
+        .pdf-q-hint { font-style: italic; color: #666; font-size: 12px; }
+
+        @media (max-width: 600px) {
+            .story-scroll-area { font-size: 20px; }
+            .visual-panel { height: 25vh; }
+            .big-btn { height: 50px; font-size: 16px; }
+            .btn-nav { width: 50px; }
+            .btn-mini { width: 40px; height: 40px; }
+            .hud-pill { font-size: 14px; padding: 5px 10px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- HUD -->
+    <div class="hud-pill">
+        <i class="fas fa-star" style="color:#fbbf24"></i> <span id="xp-display">0</span> XP
+        <span id="badge-container"></span>
+    </div>
+
+    <!-- MAIN BOOK CONTAINER -->
+    <div class="book-container">
+        
+        <!-- TOP: VISUAL PANEL -->
+        <div class="visual-panel" id="visual-panel">
+            <img id="scene-img" class="scene-image" src="https://via.placeholder.com/600x400?text=Story+Image" alt="Story Visual">
+            <div id="bilingual-text" class="visual-panel bilingual-mode" style="display:none;"></div>
+        </div>
+
+        <!-- SPLIT CONTENT: STORY & QUIZ -->
+        <div class="split-content-container">
+            <!-- STORY AREA -->
+            <div class="story-scroll-area">
+                <h2 id="scene-title" style="color:var(--accent-color); margin: 0 0 10px 0; font-size: 1.2em;">Chapter Title</h2>
+                <div id="story-content">Story text will appear here...</div>
+            </div>
+
+            <!-- QUIZ AREA -->
+            <div class="quiz-scroll-area" id="quiz-section">
+                <h3 style="margin-top:0; color:var(--text-color); font-size:1em; display:flex; align-items:center; gap:5px; cursor:pointer;" onclick="app.toggleQuiz()">
+                    <i class="fas fa-puzzle-piece" style="color:var(--accent-color)"></i> Quiz Time
+                    <i class="fas fa-chevron-down quiz-toggle-icon" id="quiz-toggle-icon"></i>
+                </h3>
+                <div id="quiz-list"></div>
+            </div>
+        </div>
+
+        <!-- HEADER CONTROLS (Top Right) -->
+        <div class="header-controls">
+            <button class="header-btn" onclick="app.toggleModal('vocab-modal')" title="Vocabulary"><i class="fas fa-book"></i></button>
+            <button class="header-btn" onclick="app.toggleModal('flashcard-modal')" title="Flashcards"><i class="fas fa-clone"></i></button>
+            <button class="header-btn" onclick="app.toggleModal('search-modal')" title="Search"><i class="fas fa-search"></i></button>
+            <button class="header-btn settings-trigger" onclick="app.toggleModal('settings-modal')" title="Settings"><i class="fas fa-cog"></i></button>
+        </div>
+    </div>
+
+    <!-- SPEECH PRACTICE FAB -->
+    <button class="speech-fab" onclick="app.startPracticeRecording(this)"><i class="fas fa-microphone"></i></button>
+    <div class="speech-bubble" id="speech-bubble">
+        <strong>Practice:</strong><br><span id="speech-result">Listening...</span>
+    </div>
+
+    <!-- FOOTER CONTROLS -->
+    <div class="kids-footer">
+        <button class="big-btn btn-nav" id="btn-prev-scene" onclick="app.prevScene()"><i class="fas fa-chevron-left"></i></button>
+        <button class="big-btn btn-tool" id="btn-speed" onclick="app.cycleSpeed()" title="Speed" style="width:50px; font-size:0.8em;">1x</button>
+        <button class="big-btn btn-mini" onclick="app.ttsAction('prev')"><i class="fas fa-step-backward"></i></button>
+        <button id="main-play-btn" class="big-btn btn-play" onclick="app.toggleMainPlay()"><i class="fas fa-headphones"></i> Listen</button>
+        <button class="big-btn btn-mini" onclick="app.ttsAction('next')"><i class="fas fa-step-forward"></i></button>
+        <button class="big-btn btn-nav" id="btn-next-scene" onclick="app.nextScene()"><i class="fas fa-chevron-right"></i></button>
+    </div>
+
+    <!-- ================= MODALS ================= -->
+
+    <!-- SETTINGS MODAL -->
+    <div id="settings-modal" class="modal">
+        <div class="modal-content">
+            <span class="modal-close-top" onclick="app.toggleModal('settings-modal')">&times;</span>
+            <h2 style="margin-top:0">⚙️ Settings & Tools</h2>
+            <div class="settings-group">
+                <label>Languages</label>
+                <select id="story-lang-select" onchange="app.changeStoryLanguage(this.value)" style="margin-bottom:8px; border-color:var(--accent-color);">
+                    <option value="en">Story: English</option>
+                    <option value="de">Story: German</option>
+                    <option value="ar">Story: Arabic</option>
+                    <option value="fr">Story: French</option>
+                </select>
+                <div style="display:flex; gap:10px;">
+                    <select id="ui-lang-select" onchange="app.changeUILanguage()">
+                        <option value="en">UI: English</option>
+                        <option value="de">UI: Deutsch</option>
+                        <option value="ar">UI: العربية</option>
+                        <option value="fr">UI: Français</option>
+                    </select>
+                    <select id="trans-lang-select" onchange="app.changeTransLanguage()">
+                        <option value="en">Trans: English</option>
+                        <option value="de">Trans: German</option>
+                        <option value="ar">Trans: Arabic</option>
+                        <option value="fr">Trans: French</option>
+                    </select>
+                </div>
+            </div>
+            <div class="settings-group">
+                <label>Audio Mode</label>
+                <div style="display:flex; gap:10px; margin-bottom:10px;">
+                    <button class="check-btn" onclick="app.setAudioMode('tts')" style="flex:1;" id="btn-mode-tts">Computer</button>
+                    <button class="check-btn" onclick="app.setAudioMode('mp3')" style="flex:1;" id="btn-mode-mp3">MP3</button>
+                </div>
+                <label>Narrator Voice (TTS)</label>
+                <select id="voice-select" onchange="app.changeVoice()"></select>
+            </div>
+            <div class="settings-group">
+                <label>Display & Tools</label>
+                <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                    <button class="check-btn" id="btn-focus" onclick="app.toggleFocusMode()" style="flex:1; background:#6c5ce7;">Focus Mode</button>
+                    <button class="check-btn" id="btn-bilingual" onclick="app.toggleBilingual()" style="flex:1;">Split View</button>
+                </div>
+                <div style="margin-top:10px; display:flex; gap:5px;">
+                    <button class="check-btn" id="btn-theme-light" onclick="app.setTheme('light')" style="background:#eee; color:#333;">Light</button>
+                    <button class="check-btn" id="btn-theme-dark" onclick="app.setTheme('dark')" style="background:#333;">Dark</button>
+                    <button class="check-btn" id="btn-theme-sepia" onclick="app.setTheme('sepia')" style="background:#f1e7d0; color:#433422;">Sepia</button>
+                </div>
+            </div>
+            <div class="settings-group">
+                <label>Data</label>
+                <button class="check-btn" id="btn-save" onclick="app.exportData()" style="width:48%; background:#6c757d;">Save</button>
+                <button class="check-btn" id="btn-load" onclick="document.getElementById('import-file').click()" style="width:48%; background:#6c757d;">Load</button>
+                <input type="file" id="import-file" style="display:none" onchange="app.importData(this)">
+                <button class="check-btn" id="btn-print" onclick="app.printChapter()" style="width:100%; margin-top:5px; background:var(--accent-color);">🖨️ Print Chapter</button>
+                <button class="check-btn" id="btn-reset" onclick="app.clearProgress()" style="width:100%; margin-top:5px; background:var(--error-color);">Reset Progress</button>
+            </div>
+            <button class="big-btn" id="btn-close-settings" style="width:100%; background:#888; margin-top:15px; height:50px; font-size:18px;" onclick="app.toggleModal('settings-modal')">Close</button>
+        </div>
+    </div>
+
+    <!-- VOCAB MODAL -->
+    <div id="vocab-modal" class="modal">
+        <div class="modal-content">
+            <span class="modal-close-top" onclick="app.toggleModal('vocab-modal')">&times;</span>
+            <h2 style="margin-top:0">📖 Word Book</h2>
+            <p id="vocab-count" style="color:#666; font-size:0.9em;"></p>
+            <div class="vocab-grid" id="vocab-list"></div>
+            <button class="big-btn" style="width:100%; background:#888; margin-top:15px; height:50px; font-size:18px;" onclick="app.toggleModal('vocab-modal')">Close</button>
+        </div>
+    </div>
+
+    <!-- FLASHCARD MODAL -->
+    <div id="flashcard-modal" class="modal">
+        <div class="modal-content">
+            <span class="modal-close-top" onclick="app.toggleModal('flashcard-modal')">&times;</span>
+            <h2 style="margin-top:0">⚡ Flashcards</h2>
+            <div id="flashcard-area">
+                <div class="flashcard-container" onclick="this.querySelector('.flashcard-inner').classList.toggle('flipped')">
+                    <div class="flashcard-inner" id="active-flashcard">
+                        <div class="flashcard-front"><h3>Loading...</h3></div>
+                        <div class="flashcard-back"><p>...</p></div>
+                    </div>
+                </div>
+                <div class="flashcard-btn-row">
+                    <button class="check-btn" onclick="app.handleFlashcardResponse(false)" style="background:var(--error-color)">Hard</button>
+                    <button class="check-btn" onclick="app.handleFlashcardResponse(true)" style="background:var(--success-color)">Easy</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SEARCH MODAL -->
+    <div id="search-modal" class="modal">
+        <div class="modal-content">
+            <span class="modal-close-top" onclick="app.toggleModal('search-modal')">&times;</span>
+            <h2>🔍 Find a Word</h2>
+            <div class="quiz-input-group">
+                <input type="text" id="search-input" class="quiz-input" placeholder="Type a word..." onkeyup="if(event.key==='Enter') app.performSearch()">
+                <button class="check-btn" onclick="app.performSearch()"><i class="fas fa-search"></i></button>
+            </div>
+            <p id="search-stats" style="color:#666; margin-top:10px;"></p>
+        </div>
+    </div>
+
+    <div id="pdf-export-container"></div>
+    <audio id="main-audio"></audio>
+
+    <script>
+        const UI_TEXT = {
+            en: { 
+                settings: "Settings", record: "Record", prev: "Prev", next: "Next", listen: "Listen", stop: "Stop",
+                focusOn: "Focus Mode: ON", focusOff: "Focus Mode: OFF", splitView: "Split View",
+                light: "Light", dark: "Dark", sepia: "Sepia",
+                save: "Save", load: "Load", print: "Print Chapter", reset: "Reset Progress", close: "Close"
+            },
+            de: { 
+                settings: "Einstellungen", record: "Aufnehmen", prev: "Zurück", next: "Weiter", listen: "Hören", stop: "Stopp",
+                focusOn: "Fokus-Modus: EIN", focusOff: "Fokus-Modus: AUS", splitView: "Geteilte Ansicht",
+                light: "Hell", dark: "Dunkel", sepia: "Sepia",
+                save: "Speichern", load: "Laden", print: "Kapitel Drucken", reset: "Fortschritt zurücksetzen", close: "Schließen"
+            },
+            ar: { 
+                settings: "الإعدادات", record: "تسجيل", prev: "السابق", next: "التالي", listen: "استمع", stop: "توقف",
+                focusOn: "وضع التركيز: مفعل", focusOff: "وضع التركيز: معطل", splitView: "تقسيم الشاشة",
+                light: "فاتح", dark: "داكن", sepia: "بني",
+                save: "حفظ", load: "تحميل", print: "طباعة الفصل", reset: "إعادة تعيين", close: "إغلاق"
+            },
+            fr: { 
+                settings: "Paramètres", record: "Enregistrer", prev: "Préc", next: "Suiv", listen: "Écouter", stop: "Arrêter",
+                focusOn: "Mode Focus: ON", focusOff: "Mode Focus: OFF", splitView: "Vue Partagée",
+                light: "Clair", dark: "Sombre", sepia: "Sépia",
+                save: "Sauvegarder", load: "Charger", print: "Imprimer", reset: "Réinitialiser", close: "Fermer"
+            }
+        };
+
+        // ==========================================
+        // INSERT YOUR STORY DATA HERE
+        // ==========================================
+        const STORY_DATA = {
+  "dictionary": {
+    "hey": {
+      "en": "Hey",
+      "ar": "مرحبًا",
+      "de": "Hey",
+      "fr": "Hé"
+    },
+    "are": {
+      "en": "Are",
+      "ar": "هل",
+      "de": "Sind",
+      "fr": "Es-tu"
+    },
+    "you": {
+      "en": "You",
+      "ar": "أنت",
+      "de": "Du",
+      "fr": "Tu"
+    },
+    "working": {
+      "en": "Working",
+      "ar": "تعمل",
+      "de": "Arbeiten",
+      "fr": "Travailles"
+    },
+    "on": {
+      "en": "On",
+      "ar": "على",
+      "de": "An",
+      "fr": "Sur"
+    },
+    "the": {
+      "en": "The",
+      "ar": "ال",
+      "de": "Der/Die/Das",
+      "fr": "Le/La"
+    },
+    "history": {
+      "en": "History",
+      "ar": "تاريخ",
+      "de": "Geschichte",
+      "fr": "Histoire"
+    },
+    "project": {
+      "en": "Project",
+      "ar": "مشروع",
+      "de": "Projekt",
+      "fr": "Projet"
+    },
+    "yes": {
+      "en": "Yes",
+      "ar": "نعم",
+      "de": "Ja",
+      "fr": "Oui"
+    },
+    "I": {
+      "en": "I",
+      "ar": "أنا",
+      "de": "Ich",
+      "fr": "Je"
+    },
+    "am": {
+      "en": "Am",
+      "ar": "أكون",
+      "de": "Bin",
+      "fr": "Suis"
+    },
+    "reading": {
+      "en": "Reading",
+      "ar": "أقرأ",
+      "de": "Lesen",
+      "fr": "Lis"
+    },
+    "about": {
+      "en": "About",
+      "ar": "عن",
+      "de": "Über",
+      "fr": "À propos de"
+    },
+    "materials": {
+      "en": "Materials",
+      "ar": "مواد",
+      "de": "Materialien",
+      "fr": "Matériaux"
+    },
+    "ancient": {
+      "en": "Ancient",
+      "ar": "قديم",
+      "de": "Alt",
+      "fr": "Ancien"
+    },
+    "Egyptians": {
+      "en": "Egyptians",
+      "ar": "مصريون",
+      "de": "Ägypter",
+      "fr": "Égyptiens"
+    },
+    "used": {
+      "en": "Used",
+      "ar": "استخدم",
+      "de": "Verwendet",
+      "fr": "Utilisé"
+    },
+    "it": {
+      "en": "It",
+      "ar": "هو/هي",
+      "de": "Es",
+      "fr": "Il/Elle"
+    },
+    "is": {
+      "en": "Is",
+      "ar": "يكون",
+      "de": "Ist",
+      "fr": "Est"
+    },
+    "so": {
+      "en": "So",
+      "ar": "جدًا",
+      "de": "So",
+      "fr": "Si"
+    },
+    "cool": {
+      "en": "Cool",
+      "ar": "رائع",
+      "de": "Cool",
+      "fr": "Cool"
+    },
+    "they": {
+      "en": "They",
+      "ar": "هم",
+      "de": "Sie",
+      "fr": "Ils/Elles"
+    },
+    "stone": {
+      "en": "Stone",
+      "ar": "حجر",
+      "de": "Stein",
+      "fr": "Pierre"
+    },
+    "clay": {
+      "en": "Clay",
+      "ar": "طين",
+      "de": "Ton",
+      "fr": "Argile"
+    },
+    "papyrus": {
+      "en": "Papyrus",
+      "ar": "بردي",
+      "de": "Papyrus",
+      "fr": "Papyrus"
+    },
+    "linen": {
+      "en": "Linen",
+      "ar": "كتان",
+      "de": "Leinen",
+      "fr": "Lin"
+    },
+    "wood": {
+      "en": "Wood",
+      "ar": "خشب",
+      "de": "Holz",
+      "fr": "Bois"
+    },
+    "and": {
+      "en": "And",
+      "ar": "و",
+      "de": "Und",
+      "fr": "Et"
+    },
+    "even": {
+      "en": "Even",
+      "ar": "حتى",
+      "de": "Sogar",
+      "fr": "Même"
+    },
+    "gold": {
+      "en": "Gold",
+      "ar": "ذهب",
+      "de": "Gold",
+      "fr": "Or"
+    },
+    "that": {
+      "en": "That",
+      "ar": "ذلك",
+      "de": "Das",
+      "fr": "Que"
+    },
+    "amazing": {
+      "en": "Amazing",
+      "ar": "مذهل",
+      "de": "Erstaunlich",
+      "fr": "Incroyable"
+    },
+    "saw": {
+      "en": "Saw",
+      "ar": "رأيت",
+      "de": "Sah",
+      "fr": "Vu"
+    },
+    "a": {
+      "en": "A",
+      "ar": "واحد",
+      "de": "Ein/Eine",
+      "fr": "Un/Une"
+    },
+    "picture": {
+      "en": "Picture",
+      "ar": "صورة",
+      "de": "Bild",
+      "fr": "Image"
+    },
+    "of": {
+      "en": "Of",
+      "ar": "من",
+      "de": "Von",
+      "fr": "De"
+    },
+    "scroll": {
+      "en": "Scroll",
+      "ar": "لفيفة",
+      "de": "Rolle",
+      "fr": "Rouleau"
+    },
+    "in": {
+      "en": "In",
+      "ar": "في",
+      "de": "In",
+      "fr": "Dans"
+    },
+    "museum": {
+      "en": "Museum",
+      "ar": "متحف",
+      "de": "Museum",
+      "fr": "Musée"
+    },
+    "unbelievable": {
+      "en": "Unbelievable",
+      "ar": "لا يصدق",
+      "de": "Unglaublich",
+      "fr": "Incroyable"
+    },
+    "how": {
+      "en": "How",
+      "ar": "كيف",
+      "de": "Wie",
+      "fr": "Comment"
+    },
+    "long": {
+      "en": "Long",
+      "ar": "طويل",
+      "de": "Lang",
+      "fr": "Long"
+    },
+    "material": {
+      "en": "Material",
+      "ar": "مادة",
+      "de": "Material",
+      "fr": "Matériau"
+    },
+    "could": {
+      "en": "Could",
+      "ar": "يمكن",
+      "de": "Könnte",
+      "fr": "Pourrait"
+    },
+    "survive": {
+      "en": "Survive",
+      "ar": "يبقى",
+      "de": "Überleben",
+      "fr": "Survivre"
+    },
+    "know": {
+      "en": "Know",
+      "ar": "أعرف",
+      "de": "Wissen",
+      "fr": "Savoir"
+    },
+    "some": {
+      "en": "Some",
+      "ar": "بعض",
+      "de": "Einige",
+      "fr": "Certains"
+    },
+    "still": {
+      "en": "Still",
+      "ar": "ما زال",
+      "de": "Noch",
+      "fr": "Encore"
+    },
+    "today": {
+      "en": "Today",
+      "ar": "اليوم",
+      "de": "Heute",
+      "fr": "Aujourd'hui"
+    },
+    "modern": {
+      "en": "Modern",
+      "ar": "حديث",
+      "de": "Modern",
+      "fr": "Moderne"
+    },
+    "buildings": {
+      "en": "Buildings",
+      "ar": "مباني",
+      "de": "Gebäude",
+      "fr": "Bâtiments"
+    },
+    "just": {
+      "en": "Just",
+      "ar": "فقط",
+      "de": "Nur",
+      "fr": "Juste"
+    },
+    "like": {
+      "en": "Like",
+      "ar": "مثل",
+      "de": "Wie",
+      "fr": "Comme"
+    },
+    "for": {
+      "en": "For",
+      "ar": "لـ",
+      "de": "Für",
+      "fr": "Pour"
+    },
+    "pyramids": {
+      "en": "Pyramids",
+      "ar": "أهرامات",
+      "de": "Pyramiden",
+      "fr": "Pyramides"
+    },
+    "temples": {
+      "en": "Temples",
+      "ar": "معابد",
+      "de": "Tempel",
+      "fr": "Temples"
+    },
+    "statues": {
+      "en": "Statues",
+      "ar": "تماثيل",
+      "de": "Statuen",
+      "fr": "Statues"
+    },
+    "love": {
+      "en": "Love",
+      "ar": "أحب",
+      "de": "Liebe",
+      "fr": "Aime"
+    },
+    "carved": {
+      "en": "Carved",
+      "ar": "نحت",
+      "de": "Geschnitzt",
+      "fr": "Sculpté"
+    },
+    "huge": {
+      "en": "Huge",
+      "ar": "ضخم",
+      "de": "Riesig",
+      "fr": "Énorme"
+    },
+    "from": {
+      "en": "From",
+      "ar": "من",
+      "de": "Aus",
+      "fr": "De"
+    },
+    "granite": {
+      "en": "Granite",
+      "ar": "جرانيت",
+      "de": "Granit",
+      "fr": "Granit"
+    },
+    "we": {
+      "en": "We",
+      "ar": "نحن",
+      "de": "Wir",
+      "fr": "Nous"
+    },
+    "use": {
+      "en": "Use",
+      "ar": "نستخدم",
+      "de": "Verwenden",
+      "fr": "Utilisons"
+    },
+    "sculptures": {
+      "en": "Sculptures",
+      "ar": "منحوتات",
+      "de": "Skulpturen",
+      "fr": "Sculptures"
+    },
+    "made": {
+      "en": "Made",
+      "ar": "مصنوع",
+      "de": "Gemacht",
+      "fr": "Fait"
+    },
+    "flax": {
+      "en": "Flax",
+      "ar": "كتان (نبات)",
+      "de": "Flachs",
+      "fr": "Lin (plante)"
+    },
+    "wore": {
+      "en": "Wore",
+      "ar": "ارتدى",
+      "de": "Trug",
+      "fr": "Portait"
+    },
+    "every": {
+      "en": "Every",
+      "ar": "كل",
+      "de": "Jeden",
+      "fr": "Chaque"
+    },
+    "day": {
+      "en": "Day",
+      "ar": "يوم",
+      "de": "Tag",
+      "fr": "Jour"
+    },
+    "wrapped": {
+      "en": "Wrapped",
+      "ar": "لف",
+      "de": "Wickelte",
+      "fr": "Enveloppé"
+    },
+    "mummies": {
+      "en": "Mummies",
+      "ar": "مومياوات",
+      "de": "Mumien",
+      "fr": "Momies"
+    },
+    "my": {
+      "en": "My",
+      "ar": "جدتي",
+      "de": "Meine",
+      "fr": "Ma"
+    },
+    "grandma": {
+      "en": "Grandma",
+      "ar": "جدة",
+      "de": "Oma",
+      "fr": "Grand-mère"
+    },
+    "has": {
+      "en": "Has",
+      "ar": "لديها",
+      "de": "Hat",
+      "fr": "A"
+    },
+    "dress": {
+      "en": "Dress",
+      "ar": "فستان",
+      "de": "Kleid",
+      "fr": "Robe"
+    },
+    "soft": {
+      "en": "Soft",
+      "ar": "ناعم",
+      "de": "Weich",
+      "fr": "Doux"
+    },
+    "simple": {
+      "en": "Simple",
+      "ar": "بسيط",
+      "de": "Einfach",
+      "fr": "Simple"
+    },
+    "another": {
+      "en": "Another",
+      "ar": "آخر",
+      "de": "Ein anderes",
+      "fr": "Un autre"
+    },
+    "interesting": {
+      "en": "Interesting",
+      "ar": "مثير للاهتمام",
+      "de": "Interessant",
+      "fr": "Intéressant"
+    },
+    "one": {
+      "en": "One",
+      "ar": "واحد",
+      "de": "Eins",
+      "fr": "Un"
+    },
+    "pots": {
+      "en": "Pots",
+      "ar": "أواني",
+      "de": "Töpfe",
+      "fr": "Pots"
+    },
+    "jars": {
+      "en": "Jars",
+      "ar": "جرار",
+      "de": "Krüge",
+      "fr": "Jarres"
+    },
+    "bricks": {
+      "en": "Bricks",
+      "ar": "طوب",
+      "de": "Ziegel",
+      "fr": "Briques"
+    },
+    "small": {
+      "en": "Small",
+      "ar": "صغير",
+      "de": "Klein",
+      "fr": "Petit"
+    },
+    "amulets": {
+      "en": "Amulets",
+      "ar": "تمائم",
+      "de": "Amulette",
+      "fr": "Amulettes"
+    },
+    "too": {
+      "en": "Too",
+      "ar": "أيضًا",
+      "de": "Auch",
+      "fr": "Aussi"
+    },
+    "mean": {
+      "en": "Mean",
+      "ar": "تعني",
+      "de": "Meinst",
+      "fr": "Veux dire"
+    },
+    "objects": {
+      "en": "Objects",
+      "ar": "أشياء",
+      "de": "Objekte",
+      "fr": "Objets"
+    },
+    "people": {
+      "en": "People",
+      "ar": "ناس",
+      "de": "Leute",
+      "fr": "Gens"
+    },
+    "believed": {
+      "en": "Believed",
+      "ar": "اعتقد",
+      "de": "Glaubten",
+      "fr": "Croyaient"
+    },
+    "protect": {
+      "en": "Protect",
+      "ar": "حماية",
+      "de": "Schützen",
+      "fr": "Protéger"
+    },
+    "them": {
+      "en": "Them",
+      "ar": "هم",
+      "de": "Sie",
+      "fr": "Eux"
+    },
+    "exactly": {
+      "en": "Exactly",
+      "ar": "بالضبط",
+      "de": "Genau",
+      "fr": "Exactement"
+    },
+    "were": {
+      "en": "Were",
+      "ar": "كان",
+      "de": "Waren",
+      "fr": "Étaient"
+    },
+    "shaped": {
+      "en": "Shaped",
+      "ar": "على شكل",
+      "de": "Geformt",
+      "fr": "En forme de"
+    },
+    "animals": {
+      "en": "Animals",
+      "ar": "حيوانات",
+      "de": "Tiere",
+      "fr": "Animaux"
+    },
+    "colorful": {
+      "en": "Colorful",
+      "ar": "ملون",
+      "de": "Farbenfroh",
+      "fr": "Coloré"
+    },
+    "stones": {
+      "en": "Stones",
+      "ar": "أحجار",
+      "de": "Steine",
+      "fr": "Pierres"
+    },
+    "make": {
+      "en": "Make",
+      "ar": "صنع",
+      "de": "Machen",
+      "fr": "Faire"
+    },
+    "jewelry": {
+      "en": "Jewelry",
+      "ar": "مجوهرات",
+      "de": "Schmuck",
+      "fr": "Bijoux"
+    },
+    "these": {
+      "en": "These",
+      "ar": "هذه",
+      "de": "Diese",
+      "fr": "Ces"
+    },
+    "natural": {
+      "en": "Natural",
+      "ar": "طبيعي",
+      "de": "Natürlich",
+      "fr": "Naturel"
+    },
+    "strong": {
+      "en": "Strong",
+      "ar": "قوي",
+      "de": "Stark",
+      "fr": "Fort"
+    },
+    "useful": {
+      "en": "Useful",
+      "ar": "مفيد",
+      "de": "Nützlich",
+      "fr": "Utile"
+    },
+    "why": {
+      "en": "Why",
+      "ar": "لماذا",
+      "de": "Warum",
+      "fr": "Pourquoi"
+    },
+    "lasted": {
+      "en": "Lasted",
+      "ar": "استمر",
+      "de": "Dauerten",
+      "fr": "Duré"
+    },
+    "thousands": {
+      "en": "Thousands",
+      "ar": "آلاف",
+      "de": "Tausende",
+      "fr": "Milliers"
+    },
+    "years": {
+      "en": "Years",
+      "ar": "سنوات",
+      "de": "Jahre",
+      "fr": "Années"
+    },
+    "Egyptian": {
+      "en": "Egyptian",
+      "ar": "مصري",
+      "de": "Ägyptisch",
+      "fr": "Égyptien"
+    },
+    "culture": {
+      "en": "Culture",
+      "ar": "ثقافة",
+      "de": "Kultur",
+      "fr": "Culture"
+    },
+    "really": {
+      "en": "Really",
+      "ar": "حقًا",
+      "de": "Wirklich",
+      "fr": "Vraiment"
+    },
+    "fascinating": {
+      "en": "Fascinating",
+      "ar": "مذهل",
+      "de": "Faszinierend",
+      "fr": "Fascinant"
+    }
+  },
+  "scenes": [
+    {
+      "id": 1,
+      "title": "Introduction to Ancient Materials",
+      "title_trans": {
+        "en": "Introduction to Ancient Materials",
+        "ar": "مقدمة عن المواد القديمة",
+        "de": "Einführung in antike Materialien",
+        "fr": "Introduction aux matériaux anciens"
+      },
+      "text": "Nour: Hey Omar! Are you working on the history project?\nOmar: Yes! I'm reading about materials the ancient Egyptians used. It's so cool. They used stone, clay, papyrus, linen, wood, and even gold!",
+      "translations": {
+        "en": "Nour: Hey Omar! Are you working on the history project?\nOmar: Yes! I'm reading about materials the ancient Egyptians used. It's so cool. They used stone, clay, papyrus, linen, wood, and even gold!",
+        "ar": "نور: مرحبًا عمر! هل تعمل على مشروع التاريخ؟\nعمر: نعم! أقرأ عن المواد التي استخدمها المصريون القدماء. إنه رائع جدًا. لقد استخدموا الحجر والطين والبردي والكتان والخشب وحتى الذهب!",
+        "de": "Nour: Hey Omar! Arbeitest du am Geschichtsprojekt?\nOmar: Ja! Ich lese über Materialien, die die alten Ägypter verwendeten. Es ist so cool. Sie benutzten Stein, Ton, Papyrus, Leinen, Holz und sogar Gold!",
+        "fr": "Nour: Salut Omar! Tu travailles sur le projet d'histoire?\nOmar: Oui! Je lis sur les matériaux que les anciens Égyptiens utilisaient. C'est trop cool. Ils utilisaient la pierre, l'argile, le papyrus, le lin, le bois et même l'or!"
+      },
+      "image": "https://picsum.photos/800/400?random=1",
+      "quiz": [
+        {
+          "q": "What is Omar reading about?",
+          "a": [
+            "Ancient Egyptian materials",
+            "Modern buildings",
+            "Egyptian food",
+            "Pyramids only"
+          ],
+          "hint": {
+            "en": "He mentions stone, clay, papyrus, and more.",
+            "ar": "يذكر الحجر والطين والبردي والمزيد.",
+            "de": "Er erwähnt Stein, Ton, Papyrus und mehr.",
+            "fr": "Il mentionne la pierre, l'argile, le papyrus et plus."
+          },
+          "trans": {
+            "en": "What is Omar reading about?",
+            "ar": "عن ماذا يقرأ عمر؟",
+            "de": "Worüber liest Omar?",
+            "fr": "Sur quoi Omar lit-il?"
+          }
+        },
+        {
+          "q": "Which material did the ancient Egyptians NOT use according to Omar?",
+          "a": [
+            "Plastic",
+            "Stone",
+            "Gold",
+            "Papyrus"
+          ],
+          "hint": {
+            "en": "Think about what didn't exist in ancient times.",
+            "ar": "فكر في ما لم يكن موجودًا في العصور القديمة.",
+            "de": "Denke darüber nach, was in der Antike nicht existierte.",
+            "fr": "Pense à ce qui n'existait pas dans l'Antiquité."
+          },
+          "trans": {
+            "en": "Which material did the ancient Egyptians NOT use according to Omar?",
+            "ar": "أي مادة لم يستخدمها المصريون القدماء وفقًا لعمر؟",
+            "de": "Welches Material verwendeten die alten Ägypter laut Omar NICHT?",
+            "fr": "Quel matériau les anciens Égyptiens n'utilisaient-ils PAS selon Omar?"
+          }
+        },
+        {
+          "q": "How many materials does Omar mention in total?",
+          "a": [
+            "Six materials",
+            "Three materials",
+            "Ten materials",
+            "Five materials"
+          ],
+          "hint": {
+            "en": "Count them: stone, clay, papyrus, linen, wood, and gold.",
+            "ar": "عدها: الحجر، الطين، البردي، الكتان، الخشب، والذهب.",
+            "de": "Zähle sie: Stein, Ton, Papyrus, Leinen, Holz und Gold.",
+            "fr": "Compte-les: pierre, argile, papyrus, lin, bois et or."
+          },
+          "trans": {
+            "en": "How many materials does Omar mention in total?",
+            "ar": "كم عدد المواد التي يذكرها عمر إجمالاً؟",
+            "de": "Wie viele Materialien erwähnt Omar insgesamt?",
+            "fr": "Combien de matériaux Omar mentionne-t-il au total?"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Papyrus and Stone",
+      "title_trans": {
+        "en": "Papyrus and Stone",
+        "ar": "البردي والحجر",
+        "de": "Papyrus und Stein",
+        "fr": "Papyrus et pierre"
+      },
+      "text": "Nour: That's amazing! I saw a picture of a papyrus scroll in a museum. It's unbelievable how long that material could survive.\nOmar: I know! And some materials are still used today. Stone is used in modern buildings—just like they used it for pyramids and temples.\nNour: And statues! I love how they carved huge statues from granite. We still use stone today for sculptures and buildings.",
+      "translations": {
+        "en": "Nour: That's amazing! I saw a picture of a papyrus scroll in a museum. It's unbelievable how long that material could survive.\nOmar: I know! And some materials are still used today. Stone is used in modern buildings—just like they used it for pyramids and temples.\nNour: And statues! I love how they carved huge statues from granite. We still use stone today for sculptures and buildings.",
+        "ar": "نور: هذا مذهل! رأيت صورة لفيفة بردي في متحف. لا يصدق كم من الوقت يمكن أن تبقى هذه المادة.\nعمر: أعرف! وبعض المواد لا تزال تستخدم اليوم. يستخدم الحجر في المباني الحديثة - تمامًا كما استخدموه للأهرامات والمعابد.\nنور: والتماثيل! أحب كيف نحتوا تماثيل ضخمة من الجرانيت. ما زلنا نستخدم الحجر اليوم للمنحوتات والمباني.",
+        "de": "Nour: Das ist erstaunlich! Ich habe ein Bild einer Papyrusrolle in einem Museum gesehen. Es ist unglaublich, wie lange dieses Material überleben konnte.\nOmar: Ich weiß! Und einige Materialien werden heute noch verwendet. Stein wird in modernen Gebäuden verwendet - genau wie sie ihn für Pyramiden und Tempel verwendeten.\nNour: Und Statuen! Ich liebe es, wie sie riesige Statuen aus Granit geschnitzt haben. Wir verwenden heute noch Stein für Skulpturen und Gebäude.",
+        "fr": "Nour: C'est incroyable! J'ai vu une photo d'un rouleau de papyrus dans un musée. C'est incroyable combien de temps ce matériau a pu survivre.\nOmar: Je sais! Et certains matériaux sont encore utilisés aujourd'hui. La pierre est utilisée dans les bâtiments modernes - tout comme ils l'utilisaient pour les pyramides et les temples.\nNour: Et les statues! J'adore comment ils ont sculpté d'énormes statues en granit. Nous utilisons encore la pierre aujourd'hui pour les sculptures et les bâtiments."
+      },
+      "image": "https://picsum.photos/800/400?random=2",
+      "quiz": [
+        {
+          "q": "Where did Nour see a papyrus scroll?",
+          "a": [
+            "In a museum",
+            "At school",
+            "In Omar's house",
+            "On the internet"
+          ],
+          "hint": {
+            "en": "It's a place where historical artifacts are displayed.",
+            "ar": "إنه مكان تُعرض فيه القطع الأثرية التاريخية.",
+            "de": "Es ist ein Ort, an dem historische Artefakte ausgestellt werden.",
+            "fr": "C'est un endroit où les artefacts historiques sont exposés."
+          },
+          "trans": {
+            "en": "Where did Nour see a papyrus scroll?",
+            "ar": "أين رأت نور لفيفة البردي؟",
+            "de": "Wo hat Nour eine Papyrusrolle gesehen?",
+            "fr": "Où Nour a-t-elle vu un rouleau de papyrus?"
+          }
+        },
+        {
+          "q": "What type of stone does Nour mention for making statues?",
+          "a": [
+            "Granite",
+            "Marble",
+            "Limestone",
+            "Sandstone"
+          ],
+          "hint": {
+            "en": "It's a very hard stone often used for monuments.",
+            "ar": "إنه حجر صلب جدًا يُستخدم غالبًا للنصب التذكارية.",
+            "de": "Es ist ein sehr harter Stein, der oft für Denkmäler verwendet wird.",
+            "fr": "C'est une pierre très dure souvent utilisée pour les monuments."
+          },
+          "trans": {
+            "en": "What type of stone does Nour mention for making statues?",
+            "ar": "ما نوع الحجر الذي تذكره نور لصنع التماثيل؟",
+            "de": "Welche Art von Stein erwähnt Nour für die Herstellung von Statuen?",
+            "fr": "Quel type de pierre Nour mentionne-t-elle pour faire des statues?"
+          }
+        },
+        {
+          "q": "According to Omar, what ancient structures used stone?",
+          "a": [
+            "Pyramids and temples",
+            "Only pyramids",
+            "Only temples",
+            "Houses and shops"
+          ],
+          "hint": {
+            "en": "He mentions two types of religious and royal buildings.",
+            "ar": "يذكر نوعين من المباني الدينية والملكية.",
+            "de": "Er erwähnt zwei Arten von religiösen und königlichen Gebäuden.",
+            "fr": "Il mentionne deux types de bâtiments religieux et royaux."
+          },
+          "trans": {
+            "en": "According to Omar, what ancient structures used stone?",
+            "ar": "وفقًا لعمر، ما هي الهياكل القديمة التي استخدمت الحجر؟",
+            "de": "Welche alten Strukturen verwendeten laut Omar Stein?",
+            "fr": "Selon Omar, quelles structures anciennes utilisaient la pierre?"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Linen and Clay",
+      "title_trans": {
+        "en": "Linen and Clay",
+        "ar": "الكتان والطين",
+        "de": "Leinen und Ton",
+        "fr": "Lin et argile"
+      },
+      "text": "Omar: And linen! It's made from flax. Ancient Egyptians wore it every day—and even wrapped mummies in it.\nNour: My grandma has a linen dress. It's soft, cool, and simple.\nOmar: Clay is another interesting one. They made pots, jars, bricks—and small statues and amulets too!",
+      "translations": {
+        "en": "Omar: And linen! It's made from flax. Ancient Egyptians wore it every day—and even wrapped mummies in it.\nNour: My grandma has a linen dress. It's soft, cool, and simple.\nOmar: Clay is another interesting one. They made pots, jars, bricks—and small statues and amulets too!",
+        "ar": "عمر: والكتان! مصنوع من نبات الكتان. كان المصريون القدماء يرتدونه كل يوم - وحتى لفوا المومياوات به.\nنور: جدتي لديها فستان كتان. إنه ناعم وبارد وبسيط.\nعمر: الطين مادة أخرى مثيرة للاهتمام. صنعوا الأواني والجرار والطوب - وأيضًا التماثيل الصغيرة والتميمة!",
+        "de": "Omar: Und Leinen! Es wird aus Flachs hergestellt. Die alten Ägypter trugen es jeden Tag - und wickelten sogar Mumien darin ein.\nNour: Meine Oma hat ein Leinenkleid. Es ist weich, kühl und einfach.\nOmar: Ton ist ein weiteres interessantes Material. Sie machten Töpfe, Krüge, Ziegel - und auch kleine Statuen und Amulette!",
+        "fr": "Omar: Et le lin! Il est fait de lin. Les anciens Égyptiens le portaient tous les jours - et enveloppaient même les momies avec.\nNour: Ma grand-mère a une robe en lin. Elle est douce, fraîche et simple.\nOmar: L'argile est une autre matière intéressante. Ils fabriquaient des pots, des jarres, des briques - et aussi de petites statues et des amulettes!"
+      },
+      "image": "https://picsum.photos/800/400?random=3",
+      "quiz": [
+        {
+          "q": "What plant is linen made from?",
+          "a": [
+            "Flax",
+            "Cotton",
+            "Wheat",
+            "Papyrus"
+          ],
+          "hint": {
+            "en": "Omar mentions the plant name in his explanation.",
+            "ar": "يذكر عمر اسم النبات في شرحه.",
+            "de": "Omar erwähnt den Pflanzennamen in seiner Erklärung.",
+            "fr": "Omar mentionne le nom de la plante dans son explication."
+          },
+          "trans": {
+            "en": "What plant is linen made from?",
+            "ar": "من أي نبات يُصنع الكتان؟",
+            "de": "Aus welcher Pflanze wird Leinen hergestellt?",
+            "fr": "De quelle plante est fait le lin?"
+          }
+        },
+        {
+          "q": "What did ancient Egyptians wrap in linen?",
+          "a": [
+            "Mummies",
+            "Food",
+            "Books",
+            "Furniture"
+          ],
+          "hint": {
+            "en": "It's related to their burial practices.",
+            "ar": "إنه مرتبط بممارسات الدفن لديهم.",
+            "de": "Es hängt mit ihren Bestattungspraktiken zusammen.",
+            "fr": "C'est lié à leurs pratiques funéraires."
+          },
+          "trans": {
+            "en": "What did ancient Egyptians wrap in linen?",
+            "ar": "ماذا لف المصريون القدماء بالكتان؟",
+            "de": "Was wickelten die alten Ägypter in Leinen?",
+            "fr": "Qu'est-ce que les anciens Égyptiens enveloppaient dans le lin?"
+          }
+        },
+        {
+          "q": "Which of these was NOT made from clay according to Omar?",
+          "a": [
+            "Clothes",
+            "Pots",
+            "Bricks",
+            "Amulets"
+          ],
+          "hint": {
+            "en": "Think about what material would not be suitable for making this item.",
+            "ar": "فكر في المادة التي لن تكون مناسبة لصنع هذا العنصر.",
+            "de": "Denke darüber nach, welches Material für die Herstellung dieses Gegenstands nicht geeignet wäre.",
+            "fr": "Pense au matériau qui ne serait pas adapté pour fabriquer cet objet."
+          },
+          "trans": {
+            "en": "Which of these was NOT made from clay according to Omar?",
+            "ar": "أي من هذه لم يُصنع من الطين وفقًا لعمر؟",
+            "de": "Was wurde laut Omar NICHT aus Ton hergestellt?",
+            "fr": "Lequel de ces éléments n'était PAS fait d'argile selon Omar?"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Amulets and Gold",
+      "title_trans": {
+        "en": "Amulets and Gold",
+        "ar": "التمائم والذهب",
+        "de": "Amulette und Gold",
+        "fr": "Amulettes et or"
+      },
+      "text": "Nour: Amulets? You mean like small objects people believed could protect them?\nOmar: Exactly! Some were shaped like animals. They used gold and small colorful stones to make jewelry.\nNour: These materials are natural, strong, and useful. That's why they lasted thousands of years. Ancient Egyptian culture is really fascinating.",
+      "translations": {
+        "en": "Nour: Amulets? You mean like small objects people believed could protect them?\nOmar: Exactly! Some were shaped like animals. They used gold and small colorful stones to make jewelry.\nNour: These materials are natural, strong, and useful. That's why they lasted thousands of years. Ancient Egyptian culture is really fascinating.",
+        "ar": "نور: التمائم؟ تقصد مثل الأشياء الصغيرة التي كان الناس يعتقدون أنها يمكن أن تحميهم؟\nعمر: بالضبط! بعضها كان على شكل حيوانات. استخدموا الذهب والأحجار الصغيرة الملونة لصنع المجوهرات.\nنور: هذه المواد طبيعية وقوية ومفيدة. لهذا السبب استمرت آلاف السنين. الثقافة المصرية القديمة رائعة حقًا.",
+        "de": "Nour: Amulette? Meinst du kleine Objekte, von denen die Leute glaubten, dass sie sie schützen könnten?\nOmar: Genau! Einige waren wie Tiere geformt. Sie verwendeten Gold und kleine farbige Steine, um Schmuck herzustellen.\nNour: Diese Materialien sind natürlich, stark und nützlich. Deshalb haben sie Tausende von Jahren überdauert. Die altägyptische Kultur ist wirklich faszinierend.",
+        "fr": "Nour: Des amulettes? Tu veux dire comme de petits objets que les gens croyaient pouvoir les protéger?\nOmar: Exactement! Certains avaient la forme d'animaux. Ils utilisaient de l'or et de petites pierres colorées pour faire des bijoux.\nNour: Ces matériaux sont naturels, solides et utiles. C'est pourquoi ils ont duré des milliers d'années. La culture égyptienne antique est vraiment fascinante."
+      },
+      "image": "https://picsum.photos/800/400?random=4",
+      "quiz": [
+        {
+          "q": "What did ancient Egyptians believe amulets could do?",
+          "a": [
+            "Protect them",
+            "Make them rich",
+            "Help them fly",
+            "Make them invisible"
+          ],
+          "hint": {
+            "en": "Nour asks if they believed these objects could do something for safety.",
+            "ar": "تسأل نور إذا كانوا يعتقدون أن هذه الأشياء يمكن أن تفعل شيئًا للسلامة.",
+            "de": "Nour fragt, ob sie glaubten, dass diese Objekte etwas für die Sicherheit tun könnten.",
+            "fr": "Nour demande s'ils croyaient que ces objets pouvaient faire quelque chose pour la sécurité."
+          },
+          "trans": {
+            "en": "What did ancient Egyptians believe amulets could do?",
+            "ar": "ماذا كان يعتقد المصريون القدماء أن التمائم يمكن أن تفعل؟",
+            "de": "Was glaubten die alten Ägypter, dass Amulette tun könnten?",
+            "fr": "Que croyaient les anciens Égyptiens que les amulettes pouvaient faire?"
+          }
+        },
+        {
+          "q": "What shapes were some amulets made in?",
+          "a": [
+            "Animals",
+            "Pyramids",
+            "Stars",
+            "Letters"
+          ],
+          "hint": {
+            "en": "Omar mentions they were shaped like living creatures.",
+            "ar": "يذكر عمر أنها كانت على شكل كائنات حية.",
+            "de": "Omar erwähnt, dass sie wie lebende Kreaturen geformt waren.",
+            "fr": "Omar mentionne qu'ils avaient la forme de créatures vivantes."
+          },
+          "trans": {
+            "en": "What shapes were some amulets made in?",
+            "ar": "ما هي الأشكال التي صُنعت بها بعض التمائم؟",
+            "de": "In welchen Formen wurden einige Amulette hergestellt?",
+            "fr": "Quelles formes avaient certaines amulettes?"
+          }
+        },
+        {
+          "q": "Why does Nour say these materials lasted thousands of years?",
+          "a": [
+            "They are natural, strong, and useful",
+            "They were expensive",
+            "They were kept in museums",
+            "They were magical"
+          ],
+          "hint": {
+            "en": "Nour gives three qualities of these materials.",
+            "ar": "تعطي نور ثلاث صفات لهذه المواد.",
+            "de": "Nour nennt drei Eigenschaften dieser Materialien.",
+            "fr": "Nour donne trois qualités de ces matériaux."
+          },
+          "trans": {
+            "en": "Why does Nour say these materials lasted thousands of years?",
+            "ar": "لماذا تقول نور إن هذه المواد استمرت آلاف السنين؟",
+            "de": "Warum sagt Nour, dass diese Materialien Tausende von Jahren überdauert haben?",
+            "fr": "Pourquoi Nour dit-elle que ces matériaux ont duré des milliers d'années?"
+          }
+        }
+      ]
+    }
+  ]
+};
+
+        class StoryEngine {
+            constructor() {
+                // Initial Load Safety Check
+                this.idx = parseInt(localStorage.getItem('story_scene_idx')) || 0;
+                if (this.idx >= STORY_DATA.scenes.length) {
+                    console.warn("Resetting index due to scene length mismatch.");
+                    this.idx = 0;
+                }
+
+                this.audio = document.getElementById('main-audio');
+                this.xp = parseInt(localStorage.getItem('story_xp')) || 0;
+                this.troubleWords = JSON.parse(localStorage.getItem('trouble_words')) || {};
+                this.definitionCache = JSON.parse(localStorage.getItem('definition_cache')) || {}; 
+                
+                this.settings = { 
+                    ui: 'en', trans: 'ar', bilingual: false, 
+                    theme: 'light', font: 20, voiceURI: null, textLang: 'en', audioMode: 'tts',
+                    focusMode: true, rate: 1.0
+                };
+
+                this.ttsState = {
+                    active: false, paused: false, sentences: [], currentSentenceIdx: 0,
+                    rate: 1.0, utterance: null
+                };
+                
+                this.transCache = JSON.parse(localStorage.getItem('trans_cache')) || {};
+                this.speedOptions = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+                this.speechTimer = null; 
+
+                this.init();
+            }
+
+            init() {
+                this.loadSettings(); 
+                this.detectMobile();
+                
+                if(this.settings.focusMode) {
+                    document.body.classList.add('focus-mode');
+                } else {
+                    document.body.classList.remove('focus-mode');
+                }
+
+                this.initAudio();
+                this.initTTS(); 
+                this.renderUI();
+                this.renderScene();
+                this.updateXP(0);
+                this.checkBadges(); 
+                this.setupShortcuts();
+                
+                document.addEventListener('click', (e) => {
+                    if (!e.target.closest('.word')) {
+                        document.querySelectorAll('.word.tooltip-active').forEach(el => el.classList.remove('tooltip-active'));
+                    }
+                });
+
+                if (speechSynthesis.onvoiceschanged !== undefined) {
+                    speechSynthesis.onvoiceschanged = () => this.initTTS();
+                }
+            }
+
+            detectMobile() {
+                const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+                if(isMobile) document.body.classList.add('mobile-active');
+            }
+
+            async fetchDefinition(word, lang) {
+                const cacheKey = `${lang}_${word}`;
+                if (this.definitionCache[cacheKey]) return this.definitionCache[cacheKey];
+
+                const findContextSentence = () => {
+                    const scene = STORY_DATA.scenes[this.idx];
+                    const text = scene.translations[lang] || scene.text;
+                    const sentences = text.match(/[^.!?]+[.!?]+/g) || [text];
+                    const found = sentences.find(s => s.toLowerCase().includes(word.toLowerCase()));
+                    return found ? `\nEx: "${found.trim()}"` : "";
+                };
+                const result = findContextSentence();
+                this.definitionCache[cacheKey] = result;
+                localStorage.setItem('definition_cache', JSON.stringify(this.definitionCache));
+                return result;
+            }
+
+            initAudio() {
+                this.audio.playbackRate = this.settings.rate || 1.0;
+                this.audio.addEventListener('ended', () => { 
+                    this.resetPlayButton(); 
+                    this.audio.currentTime = 0; 
+                });
+            }
+
+            setAudioMode(mode) {
+                this.settings.audioMode = mode;
+                this.stopTTS();
+                this.audio.pause();
+                document.getElementById('btn-mode-tts').style.background = (mode==='tts')? 'var(--accent-color)' : '#888';
+                document.getElementById('btn-mode-mp3').style.background = (mode==='mp3')? 'var(--accent-color)' : '#888';
+                this.saveSettings();
+                this.resetPlayButton();
+            }
+
+            cycleSpeed() {
+                const current = this.settings.rate || 1.0;
+                let idx = this.speedOptions.indexOf(current);
+                if (idx === -1) idx = 2; 
+                const next = this.speedOptions[(idx + 1) % this.speedOptions.length];
+                this.ttsConfig('rate', next);
+                document.getElementById('btn-speed').innerText = next + "x";
+            }
+
+            toggleMainPlay() {
+                if (this.settings.audioMode === 'mp3') {
+                    this.toggleMP3Audio();
+                } else {
+                    this.toggleTTS();
+                }
+            }
+
+            resetPlayButton() {
+                const btn = document.getElementById('main-play-btn');
+                const t = UI_TEXT[this.settings.ui] || UI_TEXT.en;
+                btn.innerHTML = `<i class="fas fa-headphones"></i> ${t.listen}`;
+                btn.classList.remove('playing');
+            }
+
+            toggleMP3Audio() {
+                this.stopTTS();
+                const btn = document.getElementById('main-play-btn');
+                const t = UI_TEXT[this.settings.ui] || UI_TEXT.en;
+                if(this.audio.paused) { 
+                    this.audio.play(); 
+                    btn.innerHTML = `<i class="fas fa-stop"></i> ${t.stop}`;
+                    btn.classList.add('playing');
+                } else { 
+                    this.audio.pause(); 
+                    this.resetPlayButton();
+                }
+            }
+
+            initTTS() {
+                const sel = document.getElementById('voice-select');
+                sel.innerHTML = '';
+                const voices = window.speechSynthesis.getVoices();
+                const relevant = voices.filter(v => v.lang.startsWith('de') || v.lang.startsWith('en') || v.lang.startsWith('ar') || v.lang.startsWith('fr'));
+                relevant.forEach(v => {
+                    const opt = document.createElement('option');
+                    opt.value = v.voiceURI;
+                    opt.innerText = `${v.name} (${v.lang})`;
+                    sel.appendChild(opt);
+                });
+                if(this.settings.voiceURI) sel.value = this.settings.voiceURI;
+            }
+
+            changeVoice() {
+                this.settings.voiceURI = document.getElementById('voice-select').value;
+                this.saveSettings();
+                if(this.ttsState.active) {
+                    this.stopTTS();
+                    setTimeout(() => this.startTTS(), 100);
+                }
+            }
+
+            toggleTTS() {
+                if (this.ttsState.active) { this.stopTTS(); } else { this.startTTS(); }
+            }
+
+            getLangCode() {
+                if (this.settings.textLang === 'ar') return 'ar-SA';
+                if (this.settings.textLang === 'en') return 'en-US';
+                if (this.settings.textLang === 'fr') return 'fr-FR';
+                return 'de-DE';
+            }
+
+            startTTS() {
+                this.audio.pause();
+                const scene = STORY_DATA.scenes[this.idx];
+                const textToRead = scene.translations[this.settings.textLang];
+                const rawSentences = textToRead.match(/[^.!?]+[.!?]+["']?|[^.!?]+$/g) || [textToRead];
+                
+                this.ttsState.sentences = rawSentences.map(s => s.trim()).filter(s => s.length > 0);
+                if(!this.ttsState.currentSentenceIdx) this.ttsState.currentSentenceIdx = 0;
+                
+                this.ttsState.active = true;
+                const btn = document.getElementById('main-play-btn');
+                const t = UI_TEXT[this.settings.ui] || UI_TEXT.en;
+                btn.innerHTML = `<i class="fas fa-stop"></i> ${t.stop}`;
+                btn.classList.add('playing');
+                this.playCurrentSentence();
+            }
+
+            stopTTS() {
+                window.speechSynthesis.cancel();
+                this.ttsState.active = false;
+                this.clearHighlights();
+                this.resetPlayButton();
+            }
+
+            ttsAction(type) {
+                if(!this.ttsState.active) {
+                    if(type === 'next') this.ttsState.currentSentenceIdx++;
+                    if(type === 'prev' && this.ttsState.currentSentenceIdx > 0) this.ttsState.currentSentenceIdx--;
+                    this.startTTS(); 
+                    return;
+                }
+                window.speechSynthesis.cancel();
+                if(type === 'next') {
+                    if (this.ttsState.currentSentenceIdx < this.ttsState.sentences.length - 1) {
+                        this.ttsState.currentSentenceIdx++; this.playCurrentSentence();
+                    } else this.stopTTS();
+                } else if(type === 'prev') {
+                     if (this.ttsState.currentSentenceIdx > 0) {
+                        this.ttsState.currentSentenceIdx--; this.playCurrentSentence();
+                    } else this.playCurrentSentence();
+                }
+            }
+
+            ttsConfig(type, value) {
+                if (type === 'rate') {
+                    this.ttsState.rate = parseFloat(value);
+                    this.settings.rate = this.ttsState.rate;
+                    this.audio.playbackRate = this.settings.rate;
+                    this.saveSettings();
+                }
+                if (this.ttsState.active) { this.stopTTS(); this.startTTS(); }
+            }
+
+            playCurrentSentence(forcedIndex) {
+                if (!this.ttsState.active) return;
+                if (typeof forcedIndex !== 'undefined') this.ttsState.currentSentenceIdx = forcedIndex;
+
+                if(this.ttsState.currentSentenceIdx >= this.ttsState.sentences.length) {
+                    this.stopTTS(); return;
+                }
+
+                const text = this.ttsState.sentences[this.ttsState.currentSentenceIdx].trim();
+                const u = new SpeechSynthesisUtterance(text);
+                u.lang = this.getLangCode();
+                u.rate = this.ttsState.rate;
+                const voices = window.speechSynthesis.getVoices(); 
+                const selectedVoice = voices.find(v => v.voiceURI === this.settings.voiceURI);
+                if (selectedVoice && selectedVoice.lang.startsWith(u.lang.split('-')[0])) u.voice = selectedVoice;
+
+                this.clearHighlights();
+                
+                let charOffset = 0;
+                for(let i=0; i<this.ttsState.currentSentenceIdx; i++) {
+                    charOffset += this.ttsState.sentences[i].length + 1; 
+                }
+
+                const allWords = Array.from(document.querySelectorAll('#story-content .word'));
+                let runningCharCount = 0;
+                let firstWordEl = null;
+                allWords.forEach(el => {
+                    const wText = el.textContent;
+                    if(runningCharCount >= charOffset && runningCharCount < charOffset + text.length) {
+                        el.classList.add('sentence-active'); 
+                        if(!firstWordEl) firstWordEl = el;
+                    }
+                    runningCharCount += wText.length + 1; 
+                });
+                if(firstWordEl) firstWordEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+                u.onboundary = (event) => {
+                     if(event.name === 'word') {
+                        document.querySelectorAll('.active-word').forEach(e => e.classList.remove('active-word'));
+                        const currentBoundary = charOffset + event.charIndex;
+                        let checkCount = 0;
+                        for(let el of allWords) {
+                            const wLen = el.textContent.length;
+                            if(checkCount >= currentBoundary && checkCount < currentBoundary + wLen + 2) {
+                                el.classList.add('active-word');
+                                break;
+                            }
+                            checkCount += wLen + 1;
+                        }
+                     }
+                };
+
+                u.onend = () => { 
+                    if(this.ttsState.active) {
+                        if (this.ttsState.currentSentenceIdx < this.ttsState.sentences.length - 1) {
+                            this.ttsState.currentSentenceIdx++; this.playCurrentSentence();
+                        } else {
+                            this.stopTTS();
+                            this.ttsState.currentSentenceIdx = 0;
+                        }
+                    }
+                };
+                window.speechSynthesis.speak(u);
+            }
+
+            async speak(text, isWord=false, el=null) {
+                if(this.settings.audioMode === 'tts' && isWord) {
+                     window.speechSynthesis.cancel();
+                     if (!this.audio.paused) this.audio.pause();
+                     this.trackTroubleWord(text);
+                     const u = new SpeechSynthesisUtterance(text);
+                     u.lang = this.getLangCode(); 
+                     u.rate = this.settings.rate || 1.0;
+                     
+                     if(el && el.dataset.sentIdx) {
+                         this.ttsState.active = false;
+                         this.resetPlayButton(); 
+                     }
+                     window.speechSynthesis.speak(u);
+                     return;
+                }
+                if(this.ttsState.active) this.stopTTS(); 
+                if (!this.audio.paused) this.audio.pause();
+                
+                if(isWord) this.trackTroubleWord(text);
+                const u = new SpeechSynthesisUtterance(text);
+                u.lang = this.getLangCode(); 
+                u.rate = this.settings.rate || 1.0;
+                window.speechSynthesis.speak(u);
+            }
+
+            renderScene() {
+                this.stopTTS();
+                localStorage.setItem('story_scene_idx', this.idx);
+
+                const scene = STORY_DATA.scenes[this.idx];
+                if (!scene) { this.idx=0; location.reload(); return; }
+
+                const tl = this.settings.trans; 
+                const textLang = this.settings.textLang || 'en'; 
+                const dictMode = textLang === tl; 
+
+                document.getElementById('scene-title').innerText = 
+    (scene.title_trans && scene.title_trans[this.settings.textLang]) ? scene.title_trans[this.settings.textLang] : scene.title;
+                this.clearHighlights();
+
+                const textToRender = scene.translations[textLang];
+                const sentences = textToRender.match(/[^.!?]+[.!?]+["']?|[^.!?]+$/g) || [textToRender];
+                
+                let currentSentIdx = 0;
+                let sentenceLimit = sentences[0].length;
+                let runningCharTotal = 0;
+
+                document.getElementById('story-content').innerHTML = textToRender.split(' ').map((w, i) => {
+                    const clean = w.replace(/[.,!?;:"'«»]/g, "").toLowerCase();
+                    const rawWord = w.replace(/[.,!?;:"'«»]/g, "");
+                    const wLen = w.length + 1;
+
+                    if (runningCharTotal >= sentenceLimit && currentSentIdx < sentences.length - 1) {
+                        currentSentIdx++;
+                        sentenceLimit += sentences[currentSentIdx].length;
+                    }
+                    runningCharTotal += wLen;
+
+                    let dictEntry = null;
+                    if (textLang === 'de') dictEntry = STORY_DATA.dictionary[clean];
+                    else {
+                        for (const values of Object.values(STORY_DATA.dictionary)) {
+                            if (values[textLang] && values[textLang].toLowerCase().includes(clean)) {
+                                dictEntry = values; break;
+                            }
+                        }
+                    }
+
+                    let tr = dictEntry ? dictEntry[tl] : "";
+                    if (dictMode) tr = "Loading...";
+                    
+                    const isTrouble = (dictEntry && this.troubleWords[clean] >= 3);
+                    const troubleClass = isTrouble ? "trouble-word" : "";
+                    const troubleSup = isTrouble ? `<sup class="trouble-sup">${this.troubleWords[clean]}</sup>` : "";
+                    const clickAction = `app.toggleTooltip(this); app.speak('${rawWord.replace(/'/g, "\\'")}', true, this)`;
+
+                    if (dictMode && dictEntry) {
+                        this.fetchDefinition(rawWord, textLang).then(def => {
+                            const el = document.getElementById(`word-${i}`);
+                            if (el) el.setAttribute('data-trans', def);
+                        });
+                    }
+                    
+                    if (dictEntry || dictMode) {
+                        return `<span id="word-${i}" class="word ${troubleClass}" onclick="${clickAction}" data-trans="${tr}" data-sent-idx="${currentSentIdx}">${w}${troubleSup}</span>`;
+                    } else {
+                        return `<span id="word-${i}" class="word" onclick="${clickAction}" data-sent-idx="${currentSentIdx}">${w}</span>`;
+                    }
+                }).join(' ');
+
+                const vp = document.getElementById('visual-panel');
+                const img = document.getElementById('scene-img');
+                const bi = document.getElementById('bilingual-text');
+
+                document.getElementById('story-content').dir = (textLang === 'ar') ? 'rtl' : 'ltr';
+                document.getElementById('bilingual-text').dir = (tl === 'ar') ? 'rtl' : 'ltr';
+
+                if(this.settings.bilingual) {
+                    vp.classList.add('bilingual-mode'); img.style.display='none'; bi.style.display='block';
+                    bi.innerHTML = scene.translations[tl] || "Translation not available.";
+                } else {
+                    vp.classList.remove('bilingual-mode'); img.style.display='block'; bi.style.display='none';
+                    img.src = scene.image;
+                    img.onerror = () => { img.src = `https://via.placeholder.com/600x400?text=Image+${scene.id}`; };
+                }
+
+                this.renderQuiz(scene.quiz);
+                
+                let langPrefix = (textLang === 'en') ? 'E' : (textLang === 'ar' ? 'A' : 'D');
+                this.audio.src = `${langPrefix}${scene.id}.mp3`;
+                this.audio.playbackRate = this.settings.rate || 1.0;
+                
+                document.getElementById('story-lang-select').value = textLang;
+                document.getElementById('ui-lang-select').value = this.settings.ui;
+                document.getElementById('trans-lang-select').value = this.settings.trans;
+                document.getElementById('btn-speed').innerText = (this.settings.rate || 1.0) + "x";
+                this.setAudioMode(this.settings.audioMode);
+            }
+            
+            toggleTooltip(el) {
+                if(document.body.classList.contains('mobile-active')) {
+                    document.querySelectorAll('.word.tooltip-active').forEach(w => { if(w !== el) w.classList.remove('tooltip-active'); });
+                    el.classList.add('tooltip-active');
+                    setTimeout(() => { if(el.classList.contains('tooltip-active')) el.classList.remove('tooltip-active'); }, 3000);
+                }
+            }
+
+            clearHighlights() { document.querySelectorAll('.active-word').forEach(el => el.classList.remove('active-word')); }
+
+            toggleQuiz() {
+                const quizSection = document.getElementById('quiz-section');
+                quizSection.classList.toggle('collapsed');
+            }
+
+            renderQuiz(questions) {
+                const container = document.getElementById('quiz-list');
+                const quizSection = document.getElementById('quiz-section');
+                container.innerHTML = '';
+                if(quizSection) quizSection.scrollTop = 0;
+
+                if(!questions || questions.length === 0) return;
+
+                const textLang = this.settings.textLang || 'en';
+                const transLang = this.settings.trans || 'en';
+
+                questions.forEach((q, i) => {
+                    let displayQuestion = (q.trans && q.trans[textLang]) ? q.trans[textLang] : q.q;
+                    let displayHint = (q.hint && typeof q.hint === 'object' && q.hint[textLang]) ? q.hint[textLang] : "Try again";
+
+                    const savedStateStr = localStorage.getItem(`quiz_${this.idx}_${i}`);
+                    let savedState = savedStateStr ? JSON.parse(savedStateStr) : null;
+                    const isSolved = savedState && savedState.solved;
+                    
+                    const div = document.createElement('div');
+                    div.className = 'quiz-item';
+                    
+                    div.innerHTML = `
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <span class="quiz-question-text" onclick="app.speak('${displayQuestion.replace(/'/g, "\\'")}')">
+                               ${i+1}. ${displayQuestion}
+                            </span>
+                            <button class="mic-btn" onclick="app.toggleQTrans(${i})" title="Translate Question"><i class="fas fa-language"></i></button>
+                        </div>
+                        <div id="q-trans-${i}" class="q-trans-box"></div>
+
+                        <div class="quiz-input-group">
+                            <input type="text" class="quiz-input ${isSolved && savedState.correct ? 'solved' : ''}" id="q-input-${i}" value="${savedState?savedState.val:''}" placeholder="..." ${isSolved?'disabled':''} onkeyup="if(event.key==='Enter') app.checkAnswer(${i})">
+                            <button id="q-mic-${i}" class="mic-btn" onclick="app.recordAnswer(${i}, this)" ${isSolved?'disabled':''}><i class="fas fa-microphone"></i></button>
+                        </div>
+                        <button class="check-btn" id="btn-${i}" onclick="app.checkAnswer(${i})" ${isSolved?'disabled':''}>Check</button>
+                        <div id="q-feedback-${i}" class="feedback-msg ${isSolved ? (savedState.correct?'correct':'incorrect') : ''}"> 
+                            ${savedState ? savedState.feedback : ''}
+                        </div>
+                        <div style="font-size:0.8em; color:#999; margin-top:5px; font-style:italic; display:${isSolved || savedState?'block':'none'}" id="hint-${i}">Hint: ${displayHint}</div>
+                    `;
+                    container.appendChild(div);
+                });
+            }
+            
+            toggleQTrans(i) {
+                const q = STORY_DATA.scenes[this.idx].quiz[i];
+                const box = document.getElementById(`q-trans-${i}`);
+                if(box.style.display === 'block') { box.style.display = 'none'; return; }
+                
+                const targetLang = this.settings.trans;
+                let translation = "";
+                if(q.trans && q.trans[targetLang]) translation = q.trans[targetLang];
+                else translation = "No translation available.";
+                
+                box.innerText = translation;
+                box.style.display = 'block';
+            }
+
+            normalizeText(text) {
+                return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g,"").replace(/\s{2,}/g," ");
+            }
+
+            checkAnswer(i) {
+                const q = STORY_DATA.scenes[this.idx].quiz[i];
+                const input = document.getElementById(`q-input-${i}`);
+                const val = this.normalizeText(input.value);
+                const textLang = this.settings.textLang;
+
+                let validAnswers = (q.answers && q.answers[textLang]) ? q.answers[textLang] : (q.a || []);
+                const correct = validAnswers.some(key => val.includes(this.normalizeText(key)));
+                
+                const fb = document.getElementById(`q-feedback-${i}`);
+                document.getElementById(`hint-${i}`).style.display = correct ? "none" : "block";
+                
+                fb.innerText = correct ? "✅ Great Job!" : "❌ Oops!";
+                fb.className = correct ? "feedback-msg correct" : "feedback-msg incorrect";
+
+                if(correct) {
+                    input.classList.add('solved'); input.disabled = true; document.getElementById(`btn-${i}`).disabled = true;
+                    if(document.getElementById(`q-mic-${i}`)) document.getElementById(`q-mic-${i}`).disabled = true;
+                    this.updateXP(1);
+                    this.checkBadges();
+                }
+                
+                localStorage.setItem(`quiz_${this.idx}_${i}`, JSON.stringify({ solved: correct, val: input.value, correct: correct, feedback: fb.innerText }));
+            }
+
+            recordAnswer(i, btn) {
+                if(this.ttsState.active) this.stopTTS();
+                const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+                if(!SR) { alert("Browser not supported"); return; }
+                const rec = new SR();
+                rec.lang = this.getLangCode(); 
+                btn.classList.add('recording');
+                rec.onresult = (e) => {
+                    document.getElementById(`q-input-${i}`).value = e.results[0][0].transcript;
+                    btn.classList.remove('recording');
+                    this.checkAnswer(i);
+                };
+                rec.onend = () => btn.classList.remove('recording');
+                rec.start();
+            }
+
+            trackTroubleWord(w) {
+                const clean = w.replace(/[.,!?;:"'«»]/g, "").toLowerCase();
+                if(!this.troubleWords[clean]) this.troubleWords[clean] = 0;
+                this.troubleWords[clean]++;
+                localStorage.setItem('trouble_words', JSON.stringify(this.troubleWords));
+            }
+
+            nextFlashcard(known) {
+                // Flashcard logic (same as before)
+                const currentLang = this.settings.textLang;
+                const troubleKeys = Object.keys(this.troubleWords);
+                const hardWords = troubleKeys.filter(k => STORY_DATA.dictionary[k] && this.troubleWords[k] >= 3);
+                let pool = hardWords.length ? hardWords : Object.keys(STORY_DATA.dictionary);
+                const k = pool[Math.floor(Math.random() * pool.length)];
+                
+                const dict = STORY_DATA.dictionary[k];
+                if(!dict) return;
+
+                const card = document.getElementById('active-flashcard');
+                card.classList.remove('flipped');
+                setTimeout(() => {
+                    card.querySelector('.flashcard-front').innerHTML = `<h3>${dict[this.settings.textLang]}</h3>`;
+                    card.querySelector('.flashcard-back').innerHTML = `<h3>${dict[this.settings.trans]}</h3>`;
+                    this.currentFlashcardKey = k;
+                }, 200);
+            }
+
+            handleFlashcardResponse(known) {
+                if(this.currentFlashcardKey) {
+                    if(known) this.troubleWords[this.currentFlashcardKey] = Math.max(0, (this.troubleWords[this.currentFlashcardKey]||0) - 1);
+                    else this.troubleWords[this.currentFlashcardKey] = (this.troubleWords[this.currentFlashcardKey]||0) + 1;
+                    localStorage.setItem('trouble_words', JSON.stringify(this.troubleWords));
+                }
+                this.nextFlashcard(false);
+            }
+
+            performSearch() {
+                const input = document.getElementById('search-input');
+                const query = input ? input.value.trim().toLowerCase() : "";
+                if (!query) return;
+                const wordEls = document.querySelectorAll('#story-content .word');
+                let foundCount = 0;
+                wordEls.forEach(el => {
+                    el.classList.remove('search-flash');
+                    if (el.textContent.toLowerCase().includes(query)) {
+                        el.classList.add('search-flash');
+                        if (foundCount === 0) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        foundCount++;
+                    }
+                });
+                document.getElementById('search-stats').innerText = foundCount > 0 ? `Found ${foundCount} matches!` : "No matches found.";
+            }
+
+            printChapter() {
+                // PDF Print Logic (same as before)
+            }
+
+            exportData() {
+                const data = { xp: this.xp, idx: this.idx, troubleWords: this.troubleWords, settings: this.settings };
+                const blob = new Blob([JSON.stringify(data)], {type: 'application/json'});
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url; a.download = 'story_save.json';
+                a.click();
+            }
+
+            importData(input) {
+                if(!input.files[0]) return;
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try {
+                        const data = JSON.parse(e.target.result);
+                        this.xp = data.xp || 0; this.idx = data.idx || 0;
+                        this.troubleWords = data.troubleWords || {};
+                        this.settings = Object.assign(this.settings, data.settings);
+                        this.saveSettings(); 
+                        localStorage.setItem('story_xp', this.xp);
+                        localStorage.setItem('trouble_words', JSON.stringify(this.troubleWords));
+                        location.reload();
+                    } catch(err) { alert("Invalid file"); }
+                };
+                reader.readAsText(input.files[0]);
+            }
+
+            setupShortcuts() {
+                document.addEventListener('keydown', (e) => {
+                    if (e.key === "Escape") {
+                        document.querySelectorAll('.modal').forEach(m => m.style.display = 'none');
+                        document.querySelectorAll('.word.tooltip-active').forEach(w => w.classList.remove('tooltip-active'));
+                        const bubble = document.getElementById('speech-bubble');
+                        if (bubble) bubble.style.display = 'none';
+                        const quiz = document.getElementById('quiz-section');
+                        if (quiz) quiz.classList.add('collapsed');
+                        return;
+                    }
+                    if(['INPUT'].includes(document.activeElement.tagName)) return;
+                    if(e.key === "ArrowLeft") this.prevScene();
+                    if(e.key === "ArrowRight") this.nextScene();
+                    if(e.key === " ") { e.preventDefault(); this.toggleMainPlay(); }
+                });
+            }
+            
+            clearProgress() { if(confirm("Clear all XP and Data?")) { localStorage.clear(); location.reload(); } }
+            nextScene() { if(this.idx < STORY_DATA.scenes.length - 1) { this.idx++; this.renderScene(); } }
+            prevScene() { if(this.idx > 0) { this.idx--; this.renderScene(); } }
+            toggleBilingual() { this.settings.bilingual = !this.settings.bilingual; this.renderScene(); }
+            
+            toggleFocusMode() { 
+                this.settings.focusMode = !this.settings.focusMode;
+                if(this.settings.focusMode) document.body.classList.add('focus-mode');
+                else document.body.classList.remove('focus-mode');
+                this.saveSettings();
+                this.renderUI();
+            }
+
+            toggleModal(id) {
+                const m = document.getElementById(id);
+                m.style.display = (m.style.display==='flex')?'none':'flex';
+                if(id === 'vocab-modal') this.genVocab();
+                if(id === 'flashcard-modal') this.nextFlashcard(false);
+            }
+            changeUILanguage() { 
+                this.settings.ui = document.getElementById('ui-lang-select').value;
+                document.body.dir = (this.settings.ui==='ar')?'rtl':'ltr';
+                this.renderUI(); this.saveSettings();
+            }
+            changeTransLanguage() { 
+                this.settings.trans = document.getElementById('trans-lang-select').value;
+                this.renderScene(); this.genVocab(); this.saveSettings();
+            }
+            changeStoryLanguage(lang) {
+                this.settings.textLang = lang;
+                if(lang === 'en') {
+                    this.settings.trans = 'ar';
+                    const transSel = document.getElementById('trans-lang-select');
+                    if(transSel) transSel.value = 'ar';
+                }
+                this.saveSettings();
+                this.renderScene();
+                this.genVocab(); 
+                if(document.getElementById('flashcard-modal').style.display === 'flex') this.nextFlashcard(false);
+            }
+            renderUI() {
+                const t = UI_TEXT[this.settings.ui] || UI_TEXT.en;
+                document.querySelectorAll('.settings-trigger').forEach(el => el.title = t.settings);
+                if (!document.getElementById('main-play-btn').classList.contains('playing')) {
+                    document.getElementById('main-play-btn').innerHTML = `<i class="fas fa-headphones"></i> ${t.listen}`;
+                }
+                
+                const map = {
+                    'btn-focus': this.settings.focusMode ? t.focusOn : t.focusOff,
+                    'btn-bilingual': t.splitView,
+                    'btn-theme-light': t.light,
+                    'btn-theme-dark': t.dark,
+                    'btn-theme-sepia': t.sepia,
+                    'btn-save': t.save,
+                    'btn-load': t.load,
+                    'btn-print': t.print,
+                    'btn-reset': t.reset,
+                    'btn-close-settings': t.close
+                };
+                for(let id in map) {
+                    const el = document.getElementById(id);
+                    if(el) el.innerText = map[id];
+                }
+                
+                ['light', 'dark', 'sepia'].forEach(th => {
+                    const btn = document.getElementById(`btn-theme-${th}`);
+                    if(btn) {
+                        if(this.settings.theme === th) btn.classList.add('active-theme-btn');
+                        else btn.classList.remove('active-theme-btn');
+                    }
+                });
+            }
+            setTheme(th) {
+                document.body.className = (this.settings.focusMode ? 'focus-mode ' : '');
+                if(th !== 'light') document.body.classList.add(`${th}-mode`);
+                if(document.body.classList.contains('mobile-active')) document.body.classList.add('mobile-active');
+                this.settings.theme = th; 
+                this.saveSettings();
+                this.renderUI();
+            }
+            updateXP(n) {
+                this.xp += n;
+                document.getElementById('xp-display').innerText = this.xp;
+                localStorage.setItem('story_xp', this.xp);
+            }
+            
+            checkBadges() {
+                const b = document.getElementById('badge-container');
+                b.innerHTML = ''; 
+                
+                let chaptersRead = 0;
+                let perfectChapters = 0;
+                const totalChapters = STORY_DATA.scenes.length;
+
+                STORY_DATA.scenes.forEach((scene, sIdx) => {
+                    let solvedInScene = 0;
+                    const totalInScene = scene.quiz.length;
+                    for(let qIdx=0; qIdx < totalInScene; qIdx++) {
+                        const key = `quiz_${sIdx}_${qIdx}`;
+                        const data = JSON.parse(localStorage.getItem(key));
+                        if(data && data.solved) solvedInScene++;
+                    }
+                    if(solvedInScene > 0) chaptersRead++;
+                    if(solvedInScene === totalInScene && totalInScene > 0) perfectChapters++;
+                });
+
+                if(chaptersRead === totalChapters && totalChapters > 0) {
+                    b.innerHTML += '<span class="badge" style="background:#4A90E2; color:white; margin-right:5px;">📖 Reader</span>';
+                }
+                if(perfectChapters === totalChapters && totalChapters > 0) {
+                    b.innerHTML += '<span class="badge" style="background:#FFD700; color:#856404;">🏆 Master</span>';
+                }
+            }
+
+            startPracticeRecording(btn) {
+                if(this.ttsState.active) this.stopTTS();
+                const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+                if(!SR) return;
+                
+                const bubble = document.getElementById('speech-bubble');
+                bubble.style.display = 'block';
+
+                const rec = new SR(); 
+                rec.lang = this.getLangCode(); 
+                btn.classList.add('recording');
+                document.getElementById('speech-result').innerText = "Listening...";
+                
+                if(this.speechTimer) clearTimeout(this.speechTimer);
+
+                rec.onresult = (e) => {
+                    document.getElementById('speech-result').innerText = `"${e.results[0][0].transcript}"`;
+                    btn.classList.remove('recording');
+                    if(this.speechTimer) clearTimeout(this.speechTimer);
+                    this.speechTimer = setTimeout(() => { bubble.style.display = 'none'; }, 3000);
+                };
+                rec.onend = () => {
+                     btn.classList.remove('recording');
+                     if(this.speechTimer) clearTimeout(this.speechTimer);
+                     this.speechTimer = setTimeout(() => { bubble.style.display = 'none'; }, 3000);
+                };
+                rec.start();
+            }
+            genVocab() {
+                const list = document.getElementById('vocab-list'); list.innerHTML = ''; 
+                const set = new Set();
+                const currentTextLang = this.settings.textLang || 'en';
+                const transLang = this.settings.trans || 'ar'; 
+                
+                STORY_DATA.scenes.forEach(s => {
+                    const textSource = s.translations[currentTextLang] || s.text;
+                    textSource.split(' ').forEach(w => set.add(w.replace(/[.,!?;:"'«»]/g, "").toLowerCase()));
+                });
+                document.getElementById('vocab-count').innerText = `Total Words: ${set.size}`;
+                
+                set.forEach((w) => {
+                    let trans = "";
+                    if(STORY_DATA.dictionary[w] && STORY_DATA.dictionary[w][transLang]) {
+                        trans = STORY_DATA.dictionary[w][transLang];
+                    } else {
+                        for (const values of Object.values(STORY_DATA.dictionary)) {
+                             if (values[currentTextLang] && values[currentTextLang].toLowerCase() === w) {
+                                 trans = values[transLang]; break;
+                             }
+                        }
+                    }
+                    if(!trans) trans = "...";
+
+                    const d = document.createElement('div'); d.className = 'vocab-card';
+                    d.innerHTML = `<strong>${w}</strong><br><small style="color:#666">${trans}</small>`;
+                    d.onclick = () => { const u = new SpeechSynthesisUtterance(w); u.lang = this.getLangCode(); window.speechSynthesis.speak(u); }; 
+                    list.appendChild(d);
+                });
+            }
+            saveSettings() { localStorage.setItem('story_set_ultra', JSON.stringify(this.settings)); }
+            loadSettings() {
+                const s = localStorage.getItem('story_set_ultra');
+                if(s) {
+                    this.settings = JSON.parse(s);
+                    if(this.settings.focusMode === undefined) this.settings.focusMode = true; 
+                    if(this.settings.rate === undefined) this.settings.rate = 1.0;
+                    
+                    this.setTheme(this.settings.theme);
+                    document.body.dir = (this.settings.ui==='ar')?'rtl':'ltr';
+                } else {
+                    this.settings.focusMode = true;
+                    if(this.settings.textLang === 'en') {
+                        this.settings.trans = 'ar';
+                    }
+                }
+            }
+            checkParentalLock() { this.toggleModal('settings-modal'); }
+            verifyLock() { this.toggleModal('settings-modal'); }
+        }
+
+        const app = new StoryEngine();
+    </script>
+</body>
+</html>
